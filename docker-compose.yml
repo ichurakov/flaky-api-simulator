@@ -1,0 +1,128 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: postgres_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${APP_DB_USER}
+      POSTGRES_DB: ${APP_DB_NAME}
+      POSTGRES_PASSWORD_FILE: /run/secrets/app_db_password
+    ports:
+      - "${APP_DB_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    secrets:
+      - app_db_password
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${APP_DB_USER} -d ${APP_DB_NAME}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrations:
+    build:
+      context: .
+      target: dev
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      APP_DB_HOST: "${APP_DB_HOST:-}"
+      APP_DB_PORT: "${APP_DB_PORT:-}"
+      APP_DB_NAME: "${APP_DB_NAME:-}"
+      APP_DB_USER: "${APP_DB_USER:-}"
+    secrets:
+      - app_db_password
+    volumes:
+      - ./src:/app/src
+      - ./migrations:/app/migrations
+      - ./alembic.ini:/app/alembic.ini
+    command: [ "python", "-m", "alembic", "upgrade", "head" ]
+
+  app:
+    build:
+      context: .
+      target: dev
+    container_name: fastapi_app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      APP_DB_HOST: "${APP_DB_HOST:-}"
+      APP_DB_PORT: "${APP_DB_PORT:-}"
+      APP_DB_NAME: "${APP_DB_NAME:-}"
+      APP_DB_USER: "${APP_DB_USER:-}"
+      APP_FAIL_RATE: "${APP_FAIL_RATE:-}"
+      APP_MAX_DELAY: "${APP_MAX_DELAY:-}"
+      APP_REMOTE_DEBUG: "0"
+      APP_REMOTE_DEBUG_HOST: "0"
+      APP_REMOTE_DEBUG_PORT: "0"
+    secrets:
+      - app_db_password
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync
+          path: ./migrations
+          target: /app/migrations
+        - action: sync
+          path: ./alembic.ini
+          target: /app/alembic.ini
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./poetry.lock
+
+  app-prod:
+    build:
+      context: .
+      target: prod
+    container_name: fastapi_app_prod
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      APP_DB_HOST: "${APP_DB_HOST:-}"
+      APP_DB_PORT: "${APP_DB_PORT:-}"
+      APP_DB_NAME: "${APP_DB_NAME:-}"
+      APP_DB_USER: "${APP_DB_USER:-}"
+      APP_FAIL_RATE: "${APP_FAIL_RATE:-}"
+      APP_MAX_DELAY: "${APP_MAX_DELAY:-}"
+    secrets:
+      - app_db_password
+
+  test-db:
+    image: postgres:16-alpine
+    container_name: postgres_test_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${APP_TEST_DB_USER}
+      POSTGRES_DB: ${APP_TEST_DB_NAME}
+      POSTGRES_PASSWORD: ${APP_TEST_DB_PASSWORD}
+    ports:
+      - "${APP_TEST_DB_PORT}:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${APP_TEST_DB_USER} -d ${APP_TEST_DB_NAME}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+secrets:
+  app_db_password:
+    file: ./secrets/APP_DB_PASSWORD
+
+volumes:
+  postgres_data:

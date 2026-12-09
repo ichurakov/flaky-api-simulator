@@ -1,0 +1,46 @@
+[project]
+name = "random-server-fastapi"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Ilya Churakov",email = "ilya.churakov@waveaccess.global"}
+]
+requires-python = ">=3.11,<3.12"
+
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+fastapi = ">=0.133.1,<0.134.0"
+uvicorn = ">=0.41.0,<0.42.0"
+dependency-injector = ">=4.48.3"
+python-dotenv = ">=1.2.2"
+pydantic-settings = ">=2.13.1"
+sqlalchemy = ">=2.0.48"
+asyncpg = ">=0.31.0"
+alembic = ">=1.18.4"
+
+
+[tool.poetry.group.debug.dependencies]
+pydevd-pycharm = "*"
+
+[tool.poetry.group.test.dependencies]
+pytest = "*"
+pytest-asyncio = "*"
+PyHamcrest = "*"
+httpx = "*"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.poetry]
+packages = [
+    { include = "app", from = "src" }
+]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.scripts]
+app = "app.cli:main"
